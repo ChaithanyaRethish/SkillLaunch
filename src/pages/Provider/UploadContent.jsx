@@ -1,10 +1,7 @@
 import React from "react";
+import UploadForm from "../../components/UploadForm";
 
 const UploadContent = () => {
-  const handleSubmit = (event) => {
-    event.preventDefault();
-  };
-
   return (
     <div className="upload-content-page">
       <style>
@@ -91,58 +88,7 @@ const UploadContent = () => {
         `}
       </style>
 
-      <div className="upload-form-card">
-        <h2>Upload New Content</h2>
-        <p className="upload-subtext">
-          Add a title, description, and file to publish new learning material.
-        </p>
-
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label className="form-label" htmlFor="title">
-              Title
-            </label>
-            <input
-              className="form-input"
-              id="title"
-              name="title"
-              type="text"
-              placeholder="Enter content title"
-              required
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="description">
-              Description
-            </label>
-            <textarea
-              className="form-textarea"
-              id="description"
-              name="description"
-              placeholder="Write a short description..."
-              required
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="file">
-              File Upload
-            </label>
-            <input
-              className="form-file"
-              id="file"
-              name="file"
-              type="file"
-              required
-            />
-          </div>
-
-          <button className="submit-btn" type="submit">
-            Submit Content
-          </button>
-        </form>
-      </div>
+      <UploadForm />
     </div>
   );
 };
