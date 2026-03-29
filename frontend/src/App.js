@@ -7,6 +7,9 @@ import AdminDashboard from './pages/AdminDashboard';
 import ProviderDashboard from './pages/ProviderDashboard';
 import LearnerDashboard from './pages/LearnerDashboard';
 import Chatbot from './components/Chatbot';
+import ContentWithFeedback from './pages/ContentWithFeedback';
+import Landing from './pages/landing';
+import Profile from './pages/Profile';
 
 const Protected = ({ element, roles }) => {
   const { user } = useAuth();
@@ -20,12 +23,17 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          <Route path="/" element={<Landing />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
           <Route path='/login' element={<Login />} />
           <Route path='/register' element={<Register />} />
           <Route path='/admin' element={<Protected element={<AdminDashboard />} roles={['Admin']} />} />
           <Route path='/provider' element={<Protected element={<ProviderDashboard />} roles={['ContentProvider']} />} />
+          <Route path="/content/:id" element={<ContentWithFeedback />} />
           <Route path='/learner' element={<Protected element={<LearnerDashboard />} roles={['Learner']} />} />
           <Route path='*' element={<Navigate to='/login' />} />
+          <Route path="/profile" element={<Profile />} />
         </Routes>
       </BrowserRouter>
       <Chatbot />

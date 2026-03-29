@@ -38,7 +38,6 @@ export default function ProviderDashboard() {
       payload.append('type', form.type);
       if (form.file_url) payload.append('file_url', form.file_url);
       if (selectedFile) payload.append('file', selectedFile);
-
       await API.post('/content/upload', payload, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
@@ -80,7 +79,13 @@ export default function ProviderDashboard() {
           ))}
         </nav>
         <div style={styles.sidebarFooter}>
-          <p style={styles.userName}>{user?.name}</p>
+          <button style={styles.profileBtn} onClick={() => navigate('/profile')}>
+            <div style={styles.profileAvatar}>{user?.name?.charAt(0).toUpperCase()}</div>
+            <div style={styles.profileInfo}>
+              <p style={styles.userName}>{user?.name}</p>
+              <p style={styles.profileHint}>View Profile →</p>
+            </div>
+          </button>
           <button style={styles.logoutBtn} onClick={handleLogout}>Logout</button>
         </div>
       </div>
@@ -121,15 +126,10 @@ export default function ProviderDashboard() {
                 </div>
                 <div style={styles.field}>
                   <label style={styles.label}>Upload File</label>
-                  <input
-                    style={styles.fileInput}
-                    type="file"
+                  <input style={styles.fileInput} type="file"
                     accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.jpg,.jpeg,.png"
-                    onChange={e => setSelectedFile(e.target.files?.[0] || null)}
-                  />
-                  <p style={styles.helperText}>
-                    Allowed: PDF, DOC, DOCX, PPT, PPTX, TXT, JPG, PNG. Max 10MB.
-                  </p>
+                    onChange={e => setSelectedFile(e.target.files?.[0] || null)} />
+                  <p style={styles.helperText}>Allowed: PDF, DOC, DOCX, PPT, PPTX, TXT, JPG, PNG. Max 10MB.</p>
                   {selectedFile && <p style={styles.fileName}>Selected: {selectedFile.name}</p>}
                 </div>
                 <button style={styles.primaryBtn} type="submit" disabled={loading}>
@@ -171,7 +171,17 @@ export default function ProviderDashboard() {
             <h2 style={styles.pageTitle}>Notifications</h2>
             {notifications.length === 0 && <p style={styles.empty}>No notifications yet.</p>}
             {notifications.map(n => (
-              <div key={n.notification_id} style={{ ...styles.notif, opacity: n.is_read ? 0.6 : 1 }}>
+              <div
+                key={n.notification_id}
+                onClick={async () => {
+                  await API.put('/notifications/read');
+                  fetchData();
+                  if (n.message.toLowerCase().includes("feedback") && n.content_id) {
+                    navigate(`/content/${n.content_id}`);
+                  }
+                }}
+                style={{ ...styles.notif, opacity: n.is_read ? 0.6 : 1, cursor: 'pointer' }}
+              >
                 <p style={styles.notifMsg}>{n.message}</p>
                 <p style={styles.notifTime}>{new Date(n.created_at).toLocaleString()}</p>
               </div>
@@ -193,7 +203,11 @@ const styles = {
   navBtn: { display: 'block', width: '100%', padding: '12px 16px', background: 'transparent', border: 'none', color: '#a0b4c8', textAlign: 'left', cursor: 'pointer', fontSize: '14px' },
   navBtnActive: { background: 'rgba(13,115,119,0.3)', color: '#fff', borderLeft: '3px solid #0d7377' },
   sidebarFooter: { marginTop: 'auto', padding: '16px', borderTop: '1px solid rgba(255,255,255,0.1)' },
-  userName: { color: '#a0b4c8', fontSize: '13px', margin: '0 0 8px' },
+  profileBtn: { display: 'flex', alignItems: 'center', gap: '10px', width: '100%', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', padding: '10px', cursor: 'pointer', marginBottom: '10px', textAlign: 'left' },
+  profileAvatar: { width: '36px', height: '36px', borderRadius: '50%', background: 'linear-gradient(135deg, #0d7377, #1e3a5f)', color: '#fff', fontSize: '16px', fontWeight: '700', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  profileInfo: { overflow: 'hidden' },
+  userName: { color: '#fff', fontSize: '13px', margin: 0, fontWeight: '600', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+  profileHint: { color: '#0d7377', fontSize: '11px', margin: '2px 0 0' },
   logoutBtn: { width: '100%', padding: '8px', background: 'transparent', border: '1px solid rgba(255,255,255,0.2)', color: '#fff', borderRadius: '4px', cursor: 'pointer', fontSize: '13px' },
   main: { marginLeft: '220px', padding: '32px', flex: 1 },
   pageTitle: { color: '#1e3a5f', marginBottom: '24px', fontSize: '24px' },

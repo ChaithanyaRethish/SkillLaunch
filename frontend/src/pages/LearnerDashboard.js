@@ -121,7 +121,13 @@ export default function LearnerDashboard() {
           ))}
         </nav>
         <div style={styles.sidebarFooter}>
-          <p style={styles.userName}>{user?.name}</p>
+          <button style={styles.profileBtn} onClick={() => navigate('/profile')}>
+            <div style={styles.profileAvatar}>{user?.name?.charAt(0).toUpperCase()}</div>
+            <div style={styles.profileInfo}>
+              <p style={styles.userName}>{user?.name}</p>
+              <p style={styles.profileHint}>View Profile →</p>
+            </div>
+          </button>
           <button style={styles.logoutBtn} onClick={handleLogout}>Logout</button>
         </div>
       </div>
@@ -150,10 +156,7 @@ export default function LearnerDashboard() {
               <select
                 style={styles.filterSelect}
                 value={typeFilter}
-                onChange={e => {
-                  setTypeFilter(e.target.value);
-                  fetchContent(search, e.target.value);
-                }}
+                onChange={e => { setTypeFilter(e.target.value); fetchContent(search, e.target.value); }}
               >
                 <option value="">All Types</option>
                 <option value="Journey">Placement Journey</option>
@@ -163,37 +166,27 @@ export default function LearnerDashboard() {
               <button style={styles.searchBtn} onClick={() => fetchContent()}>Search</button>
               <button style={styles.clearBtn} onClick={handleClear}>Clear</button>
             </div>
-
             <p style={styles.resultCount}>{content.length} resource{content.length !== 1 ? 's' : ''} found</p>
-
-            {content.length === 0 && (
-              <p style={styles.empty}>No resources found.</p>
-            )}
-
             <div style={styles.grid}>
               {content.map(c => (
                 <div key={c.content_id} style={styles.contentCard}>
                   <div style={styles.contentHeader}>
-                    <span style={{ ...styles.badge, background: typeColor(c.type) + '22', color: typeColor(c.type) }}>
-                      {c.type}
-                    </span>
+                    <span style={{ ...styles.badge, background: typeColor(c.type) + '18', color: typeColor(c.type) }}>{c.type}</span>
                   </div>
                   <h3 style={styles.contentTitle}>{c.title}</h3>
-                  <p style={styles.contentDesc}>{c.description || 'No description provided'}</p>
-                  <p style={styles.uploader}>By {c.uploader_name}</p>
+                  <p style={styles.contentDesc}>{c.description?.slice(0, 80)}{c.description?.length > 80 ? '...' : ''}</p>
+                  <p style={styles.uploader}>by {c.uploader_name}</p>
                   <div style={styles.ratingRow}>
-                    <span style={styles.stars}>
-                      {[1, 2, 3, 4, 5].map(i => (
-                        <span key={i} style={{ color: i <= Math.round(c.avg_rating || 0) ? '#f5a623' : '#ddd', fontSize: '16px' }}>★</span>
-                      ))}
-                    </span>
-                    <span style={styles.ratingText}>
-                      {c.avg_rating ? `${c.avg_rating} (${c.review_count} reviews)` : 'No ratings yet'}
-                    </span>
-                    <span style={styles.viewCount}>👁 {c.view_count || 0} views</span>
+                    {c.avg_rating ? (
+                      <>
+                        <span style={styles.stars}>{'⭐'.repeat(Math.round(c.avg_rating))}</span>
+                        <span style={styles.ratingText}>{c.avg_rating} ({c.review_count} reviews)</span>
+                      </>
+                    ) : <span style={styles.ratingText}>No reviews yet</span>}
+                    <span style={styles.viewCount}>👁 {c.view_count || 0}</span>
                   </div>
                   <div style={styles.cardActions}>
-                    <button style={styles.viewBtn} onClick={() => openContent(c)}>View Details</button>
+                    <button style={styles.viewBtn} onClick={() => openContent(c)}>View</button>
                     {resolveResourceUrl(c.file_url) && (
                       <button style={styles.downloadBtn} onClick={() => handleDownload(c)}>Download</button>
                     )}
@@ -204,43 +197,37 @@ export default function LearnerDashboard() {
           </div>
         )}
 
-        {/* CONTENT DETAIL VIEW */}
+        {/* CONTENT DETAIL */}
         {tab === 'browse' && selected && (
           <div>
             <button style={styles.backBtn} onClick={() => setSelected(null)}>← Back to Browse</button>
             <div style={styles.detailCard}>
-              <span style={{ ...styles.badge, background: typeColor(selected.type) + '22', color: typeColor(selected.type) }}>
-                {selected.type}
-              </span>
+              <span style={{ ...styles.badge, background: typeColor(selected.type) + '18', color: typeColor(selected.type) }}>{selected.type}</span>
               <h2 style={styles.detailTitle}>{selected.title}</h2>
-              <p style={styles.uploader}>Shared by {selected.uploader_name}</p>
-              <p style={styles.detailDesc}>{selected.description || 'No description provided.'}</p>
+              <p style={{ color: '#aaa', fontSize: '13px' }}>by {selected.uploader_name}</p>
+              <p style={styles.detailDesc}>{selected.description}</p>
               {resolveResourceUrl(selected.file_url) && (
                 <a href={resolveResourceUrl(selected.file_url)} target="_blank" rel="noreferrer" style={styles.resourceLink}>
-                  Open Resource →
+                  📎 Open Resource →
                 </a>
               )}
             </div>
 
             <div style={styles.feedbackSection}>
-              <h3 style={styles.sectionTitle}>Leave Feedback</h3>
               <div style={styles.card}>
+                <h3 style={styles.sectionTitle}>Leave a Review</h3>
                 <div style={styles.field}>
                   <label style={styles.label}>Rating</label>
-                  <select style={styles.input} value={feedback.rating}
-                    onChange={e => setFeedback({ ...feedback, rating: parseInt(e.target.value) })}>
-                    {[5, 4, 3, 2, 1].map(r => (
-                      <option key={r} value={r}>{'⭐'.repeat(r)} ({r}/5)</option>
-                    ))}
+                  <select style={styles.input} value={feedback.rating} onChange={e => setFeedback({ ...feedback, rating: parseInt(e.target.value) })}>
+                    {[5, 4, 3, 2, 1].map(r => <option key={r} value={r}>{'⭐'.repeat(r)} ({r}/5)</option>)}
                   </select>
                 </div>
                 <div style={styles.field}>
                   <label style={styles.label}>Comment</label>
                   <textarea style={styles.textarea} rows={3} placeholder="Share your thoughts..."
-                    value={feedback.comment}
-                    onChange={e => setFeedback({ ...feedback, comment: e.target.value })} />
+                    value={feedback.comment} onChange={e => setFeedback({ ...feedback, comment: e.target.value })} />
                 </div>
-                <button style={styles.primaryBtn} onClick={submitFeedback}>Submit Feedback</button>
+                <button style={styles.primaryBtn} onClick={submitFeedback}>Submit Review</button>
               </div>
 
               <h3 style={styles.sectionTitle}>Reviews ({feedbackList.length})</h3>
@@ -331,7 +318,11 @@ const styles = {
   navBtn: { display: 'block', width: '100%', padding: '12px 16px', background: 'transparent', border: 'none', color: '#a0b4c8', textAlign: 'left', cursor: 'pointer', fontSize: '14px' },
   navBtnActive: { background: 'rgba(13,115,119,0.3)', color: '#fff', borderLeft: '3px solid #0d7377' },
   sidebarFooter: { marginTop: 'auto', padding: '16px', borderTop: '1px solid rgba(255,255,255,0.1)' },
-  userName: { color: '#a0b4c8', fontSize: '13px', margin: '0 0 8px' },
+  profileBtn: { display: 'flex', alignItems: 'center', gap: '10px', width: '100%', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', padding: '10px', cursor: 'pointer', marginBottom: '10px', textAlign: 'left' },
+  profileAvatar: { width: '36px', height: '36px', borderRadius: '50%', background: 'linear-gradient(135deg, #0d7377, #1e3a5f)', color: '#fff', fontSize: '16px', fontWeight: '700', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  profileInfo: { overflow: 'hidden' },
+  userName: { color: '#fff', fontSize: '13px', margin: 0, fontWeight: '600', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+  profileHint: { color: '#0d7377', fontSize: '11px', margin: '2px 0 0' },
   logoutBtn: { width: '100%', padding: '8px', background: 'transparent', border: '1px solid rgba(255,255,255,0.2)', color: '#fff', borderRadius: '4px', cursor: 'pointer', fontSize: '13px' },
   main: { marginLeft: '220px', padding: '32px', flex: 1 },
   pageTitle: { color: '#1e3a5f', marginBottom: '24px', fontSize: '24px' },
