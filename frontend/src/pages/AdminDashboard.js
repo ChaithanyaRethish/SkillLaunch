@@ -16,6 +16,11 @@ export default function AdminDashboard() {
   const [message, setMessage] = useState('');
   const [viewItem, setViewItem] = useState(null);
 
+  // Q&A moderation state
+  const [allQuestions, setAllQuestions] = useState([]);
+  const [qaFilter, setQaFilter] = useState('all'); // 'all' | 'unanswered' | 'answered' | 'hidden'
+  const [qaSearch, setQaSearch] = useState('');
+
   useEffect(() => { fetchAll(); }, []);
 
   const fetchAll = async () => {
@@ -30,6 +35,13 @@ export default function AdminDashboard() {
       setUsers(u.data.data);
       setReports(r.data.data);
       setNotifications(n.data.data);
+    } catch (err) { console.error(err); }
+  };
+
+  const fetchAllQuestions = async () => {
+    try {
+      const res = await API.get('/questions/all');
+      setAllQuestions(res.data.data);
     } catch (err) { console.error(err); }
   };
 
@@ -66,8 +78,41 @@ export default function AdminDashboard() {
     } catch (err) { setMessage('Error sending announcement'); }
   };
 
+  const toggleHideQuestion = async (question_id) => {
+    try {
+      const res = await API.put(`/questions/${question_id}/hide`);
+      setMessage(res.data.message);
+      fetchAllQuestions();
+    } catch (err) { setMessage('Error updating question'); }
+  };
+
+  const deleteQuestion = async (question_id) => {
+    if (!window.confirm('Permanently delete this question and its reply?')) return;
+    try {
+      await API.delete(`/questions/${question_id}`);
+      setMessage('Question deleted');
+      fetchAllQuestions();
+    } catch (err) { setMessage('Error deleting question'); }
+  };
+
   const handleLogout = () => { logout(); navigate('/login'); };
   const statusColor = (s) => s === 'Approved' ? '#1a7f4b' : s === 'Rejected' ? '#c0392b' : '#e07b39';
+
+  const filteredQuestions = allQuestions.filter(q => {
+    const matchSearch = !qaSearch ||
+      q.question.toLowerCase().includes(qaSearch.toLowerCase()) ||
+      q.learner_name.toLowerCase().includes(qaSearch.toLowerCase()) ||
+      q.content_title.toLowerCase().includes(qaSearch.toLowerCase()) ||
+      q.provider_name.toLowerCase().includes(qaSearch.toLowerCase());
+    if (!matchSearch) return false;
+    if (qaFilter === 'unanswered') return !q.reply && !q.is_hidden;
+    if (qaFilter === 'answered') return !!q.reply && !q.is_hidden;
+    if (qaFilter === 'hidden') return !!q.is_hidden;
+    return true; // 'all'
+  });
+
+  const hiddenCount = allQuestions.filter(q => q.is_hidden).length;
+  const unansweredCount = allQuestions.filter(q => !q.reply && !q.is_hidden).length;
 
   return (
     <div style={styles.container}>
@@ -129,10 +174,22 @@ export default function AdminDashboard() {
           <p style={styles.sidebarRole}>Admin Panel</p>
         </div>
         <nav>
-          {['content', 'users', 'reports', 'notifications'].map(t => (
-            <button key={t} style={{ ...styles.navBtn, ...(tab === t ? styles.navBtnActive : {}) }}
-              onClick={() => setTab(t)}>
-              {t.charAt(0).toUpperCase() + t.slice(1)}
+          {[
+            ['content', 'Content'],
+            ['users', 'Users'],
+            ['qa', `Q&A Moderation${unansweredCount > 0 ? ` (${unansweredCount})` : ''}`],
+            ['reports', 'Reports'],
+            ['notifications', 'Notifications'],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              style={{ ...styles.navBtn, ...(tab === key ? styles.navBtnActive : {}) }}
+              onClick={() => {
+                setTab(key);
+                if (key === 'qa') fetchAllQuestions();
+              }}
+            >
+              {label}
             </button>
           ))}
         </nav>
@@ -153,7 +210,7 @@ export default function AdminDashboard() {
         {message && (
           <div style={styles.toast}>
             {message}
-            <button onClick={() => setMessage('')} style={styles.toastClose}>×</button>
+            <button style={styles.toastClose} onClick={() => setMessage('')}>×</button>
           </div>
         )}
 
@@ -161,46 +218,31 @@ export default function AdminDashboard() {
         {tab === 'content' && (
           <div>
             <h2 style={styles.pageTitle}>Content Management</h2>
-            <div style={styles.statsRow}>
-              {['Pending', 'Approved', 'Rejected'].map(s => (
-                <div key={s} style={styles.statCard}>
-                  <div style={{ ...styles.statNum, color: statusColor(s) }}>
-                    {content.filter(c => c.approval_status === s).length}
-                  </div>
-                  <div style={styles.statLabel}>{s}</div>
-                </div>
-              ))}
-            </div>
-            <p style={styles.hintText}>💡 Click on any row to view full content before approving or rejecting.</p>
+            <p style={styles.hintText}>Click "View" to review and approve or reject content.</p>
             <div style={styles.tableWrap}>
               <table style={styles.table}>
                 <thead>
                   <tr style={styles.thead}>
                     <th style={styles.th}>Title</th>
                     <th style={styles.th}>Type</th>
-                    <th style={styles.th}>Uploaded By</th>
+                    <th style={styles.th}>Uploader</th>
                     <th style={styles.th}>Status</th>
-                    <th style={styles.th}>Action</th>
+                    <th style={styles.th}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {content.map(c => (
-                    <tr key={c.content_id} style={{ ...styles.tr, cursor: 'pointer' }} onClick={() => setViewItem(c)}>
+                    <tr key={c.content_id} style={styles.tr}>
                       <td style={styles.td}>{c.title}</td>
                       <td style={styles.td}><span style={styles.badge}>{c.type}</span></td>
                       <td style={styles.td}>{c.uploader_name}</td>
                       <td style={styles.td}>
-                        <span style={{ ...styles.statusBadge, color: statusColor(c.approval_status) }}>{c.approval_status}</span>
+                        <span style={{ color: statusColor(c.approval_status), fontWeight: '600' }}>
+                          {c.approval_status}
+                        </span>
                       </td>
-                      <td style={styles.td} onClick={e => e.stopPropagation()}>
-                        {c.approval_status === 'Pending' ? (
-                          <>
-                            <button style={styles.approveBtn} onClick={() => reviewContent(c.content_id, 'Approved')}>Approve</button>
-                            <button style={styles.rejectBtn} onClick={() => reviewContent(c.content_id, 'Rejected')}>Reject</button>
-                          </>
-                        ) : (
-                          <button style={styles.viewBtn} onClick={() => setViewItem(c)}>View</button>
-                        )}
+                      <td style={styles.td}>
+                        <button style={styles.viewBtn} onClick={() => setViewItem(c)}>View</button>
                       </td>
                     </tr>
                   ))}
@@ -230,15 +272,15 @@ export default function AdminDashboard() {
                     <tr key={u.user_id} style={styles.tr}>
                       <td style={styles.td}>{u.name}</td>
                       <td style={styles.td}>{u.email}</td>
-                      <td style={styles.td}><span style={styles.badge}>{u.role}</span></td>
+                      <td style={styles.td}>{u.role}</td>
                       <td style={styles.td}>
                         <span style={{ color: u.status ? '#1a7f4b' : '#c0392b', fontWeight: '600' }}>
-                          {u.status ? 'Active' : 'Blocked'}
+                          {u.status ? 'Active' : 'Disabled'}
                         </span>
                       </td>
                       <td style={styles.td}>
-                        <button style={u.status ? styles.rejectBtn : styles.approveBtn} onClick={() => toggleUser(u.user_id)}>
-                          {u.status ? 'Block' : 'Unblock'}
+                        <button style={styles.approveBtn} onClick={() => toggleUser(u.user_id)}>
+                          {u.status ? 'Disable' : 'Enable'}
                         </button>
                         <button style={styles.deleteBtn} onClick={() => deleteUser(u.user_id)}>Delete</button>
                       </td>
@@ -247,6 +289,116 @@ export default function AdminDashboard() {
                 </tbody>
               </table>
             </div>
+          </div>
+        )}
+
+        {/* Q&A MODERATION TAB */}
+        {tab === 'qa' && (
+          <div>
+            <h2 style={styles.pageTitle}>Q&A Moderation</h2>
+
+            {/* Stats row */}
+            <div style={styles.statsRow}>
+              <div style={styles.statCard}>
+                <div style={styles.statNum}>{allQuestions.length}</div>
+                <div style={styles.statLabel}>Total</div>
+              </div>
+              <div style={styles.statCard}>
+                <div style={{ ...styles.statNum, color: '#e07b39' }}>{unansweredCount}</div>
+                <div style={styles.statLabel}>Unanswered</div>
+              </div>
+              <div style={styles.statCard}>
+                <div style={{ ...styles.statNum, color: '#1a7f4b' }}>
+                  {allQuestions.filter(q => q.reply && !q.is_hidden).length}
+                </div>
+                <div style={styles.statLabel}>Answered</div>
+              </div>
+              <div style={styles.statCard}>
+                <div style={{ ...styles.statNum, color: '#c0392b' }}>{hiddenCount}</div>
+                <div style={styles.statLabel}>Hidden</div>
+              </div>
+            </div>
+
+            {/* Search + Filter */}
+            <div style={styles.qaToolbar}>
+              <input
+                style={styles.qaSearch}
+                placeholder="Search by question, learner, content or provider..."
+                value={qaSearch}
+                onChange={e => setQaSearch(e.target.value)}
+              />
+              <div style={styles.filterRow}>
+                {[['all', 'All'], ['unanswered', 'Unanswered'], ['answered', 'Answered'], ['hidden', 'Hidden']].map(([key, label]) => (
+                  <button
+                    key={key}
+                    style={{ ...styles.filterBtn, ...(qaFilter === key ? styles.filterBtnActive : {}) }}
+                    onClick={() => setQaFilter(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredQuestions.length === 0 && (
+              <p style={styles.empty}>No questions match your filter.</p>
+            )}
+
+            {filteredQuestions.map(q => (
+              <div
+                key={q.question_id}
+                style={{
+                  ...styles.questionCard,
+                  borderLeft: q.is_hidden ? '3px solid #c0392b' : q.reply ? '3px solid #1a7f4b' : '3px solid #e07b39',
+                  opacity: q.is_hidden ? 0.75 : 1,
+                }}
+              >
+                {/* Header */}
+                <div style={styles.questionHeader}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+                    <span style={styles.contentBadge}>{q.content_title}</span>
+                    <span style={styles.learnerName}>👤 {q.learner_name}</span>
+                    <span style={{ fontSize: '12px', color: '#888' }}>→ Provider: {q.provider_name}</span>
+                    {q.is_hidden && (
+                      <span style={styles.hiddenBadge}>🚫 Hidden</span>
+                    )}
+                  </div>
+                  <span style={styles.questionTime}>{new Date(q.asked_at).toLocaleDateString()}</span>
+                </div>
+
+                {/* Question text */}
+                <p style={styles.questionText}>{q.question}</p>
+
+                {/* Reply */}
+                {q.reply ? (
+                  <div style={styles.replyBox}>
+                    <span style={styles.replyLabel}>💬 Provider Reply</span>
+                    <p style={styles.replyText}>{q.reply}</p>
+                    {q.replied_at && (
+                      <p style={styles.replyTime}>Replied on {new Date(q.replied_at).toLocaleDateString()}</p>
+                    )}
+                  </div>
+                ) : (
+                  <div style={styles.pendingReply}>⏳ Awaiting provider reply</div>
+                )}
+
+                {/* Admin actions */}
+                <div style={styles.adminActions}>
+                  <button
+                    style={q.is_hidden ? styles.unhideBtn : styles.hideBtn}
+                    onClick={() => toggleHideQuestion(q.question_id)}
+                  >
+                    {q.is_hidden ? '👁 Unhide' : '🚫 Hide'}
+                  </button>
+                  <button
+                    style={styles.deleteBtn}
+                    onClick={() => deleteQuestion(q.question_id)}
+                  >
+                    🗑 Delete
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
 
@@ -345,7 +497,7 @@ const styles = {
   sidebarHeader: { padding: '24px 16px', borderBottom: '1px solid rgba(255,255,255,0.1)' },
   sidebarLogo: { color: '#fff', margin: 0, fontSize: '20px' },
   sidebarRole: { color: '#0d7377', margin: '4px 0 0', fontSize: '12px' },
-  navBtn: { display: 'block', width: '100%', padding: '12px 16px', background: 'transparent', border: 'none', color: '#a0b4c8', textAlign: 'left', cursor: 'pointer', fontSize: '14px', textTransform: 'capitalize' },
+  navBtn: { display: 'block', width: '100%', padding: '12px 16px', background: 'transparent', border: 'none', color: '#a0b4c8', textAlign: 'left', cursor: 'pointer', fontSize: '14px' },
   navBtnActive: { background: 'rgba(13,115,119,0.3)', color: '#fff', borderLeft: '3px solid #0d7377' },
   sidebarFooter: { marginTop: 'auto', padding: '16px', borderTop: '1px solid rgba(255,255,255,0.1)' },
   profileBtn: { display: 'flex', alignItems: 'center', gap: '10px', width: '100%', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', padding: '10px', cursor: 'pointer', marginBottom: '10px', textAlign: 'left' },
@@ -383,4 +535,25 @@ const styles = {
   empty: { color: '#aaa', fontSize: '14px' },
   toast: { background: '#1e3a5f', color: '#fff', padding: '12px 16px', borderRadius: '8px', marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
   toastClose: { background: 'transparent', border: 'none', color: '#fff', fontSize: '18px', cursor: 'pointer' },
+  // Q&A moderation styles
+  qaToolbar: { display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' },
+  qaSearch: { padding: '10px 14px', border: '1px solid #cbd5e0', borderRadius: '6px', fontSize: '14px', width: '100%', boxSizing: 'border-box' },
+  filterRow: { display: 'flex', gap: '8px', flexWrap: 'wrap' },
+  filterBtn: { padding: '7px 18px', border: '1px solid #cbd5e0', borderRadius: '20px', background: '#fff', color: '#555', cursor: 'pointer', fontSize: '13px' },
+  filterBtnActive: { background: '#1e3a5f', color: '#fff', border: '1px solid #1e3a5f' },
+  questionCard: { background: '#fff', padding: '18px 20px', borderRadius: '10px', boxShadow: '0 1px 6px rgba(0,0,0,0.07)', marginBottom: '14px' },
+  questionHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px', flexWrap: 'wrap', gap: '6px' },
+  contentBadge: { background: '#e8f0fe', color: '#1e3a5f', padding: '2px 8px', borderRadius: '10px', fontSize: '11px', fontWeight: '600' },
+  learnerName: { fontSize: '13px', color: '#555', fontWeight: '600' },
+  hiddenBadge: { background: '#fdecea', color: '#c0392b', padding: '2px 8px', borderRadius: '10px', fontSize: '11px', fontWeight: '600' },
+  questionTime: { color: '#aaa', fontSize: '12px' },
+  questionText: { color: '#333', fontSize: '14px', margin: '0 0 12px', lineHeight: '1.5' },
+  replyBox: { background: '#f0faf9', border: '1px solid #b2dfdb', borderRadius: '8px', padding: '12px 14px', marginBottom: '10px' },
+  replyLabel: { fontSize: '12px', fontWeight: '700', color: '#0d7377', display: 'block', marginBottom: '6px' },
+  replyText: { color: '#333', fontSize: '14px', margin: 0, lineHeight: '1.5' },
+  replyTime: { color: '#aaa', fontSize: '11px', margin: '6px 0 0' },
+  pendingReply: { fontSize: '12px', color: '#e07b39', marginBottom: '10px', fontStyle: 'italic' },
+  adminActions: { display: 'flex', gap: '8px', marginTop: '4px' },
+  hideBtn: { padding: '5px 14px', background: '#fff3cd', color: '#856404', border: '1px solid #ffc107', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: '600' },
+  unhideBtn: { padding: '5px 14px', background: '#d4edda', color: '#1a7f4b', border: '1px solid #c3e6cb', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: '600' },
 };

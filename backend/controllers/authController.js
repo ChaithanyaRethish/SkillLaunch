@@ -72,11 +72,10 @@ const getProfile = async (req, res) => {
   }
 };
 
-// Update name
 const updateProfile = async (req, res) => {
   try {
     const { name } = req.body;
-    if (!name || !name.trim())
+    if (!name?.trim())
       return res.status(400).json({ success: false, message: 'Name is required' });
     await db.query('UPDATE users SET name = ? WHERE user_id = ?', [name.trim(), req.user.user_id]);
     res.json({ success: true, message: 'Name updated successfully' });
@@ -85,12 +84,11 @@ const updateProfile = async (req, res) => {
   }
 };
 
-// Change password
 const changePassword = async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
     if (!currentPassword || !newPassword)
-      return res.status(400).json({ success: false, message: 'Both current and new password required' });
+      return res.status(400).json({ success: false, message: 'Both passwords required' });
     if (newPassword.length < 6)
       return res.status(400).json({ success: false, message: 'Password must be at least 6 characters' });
     const [users] = await db.query('SELECT * FROM users WHERE user_id = ?', [req.user.user_id]);
@@ -107,7 +105,6 @@ const changePassword = async (req, res) => {
   }
 };
 
-// Delete account
 const deleteAccount = async (req, res) => {
   try {
     const { user_id, role } = req.user;
@@ -120,4 +117,41 @@ const deleteAccount = async (req, res) => {
   }
 };
 
-module.exports = { register, login, getProfile, updateProfile, changePassword, deleteAccount };
+// Forgot password - Step 1: verify email exists
+const verifyForgotEmail = async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email)
+      return res.status(400).json({ success: false, message: 'Email is required' });
+    const [users] = await db.query('SELECT user_id FROM users WHERE email = ?', [email]);
+    if (users.length === 0)
+      return res.status(404).json({ success: false, message: 'No account found with this email' });
+    res.json({ success: true, message: 'Email verified' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+};
+
+// Forgot password - Step 2: reset password
+const resetForgotPassword = async (req, res) => {
+  try {
+    const { email, newPassword } = req.body;
+    if (!email || !newPassword)
+      return res.status(400).json({ success: false, message: 'Email and new password are required' });
+    if (newPassword.length < 6)
+      return res.status(400).json({ success: false, message: 'Password must be at least 6 characters' });
+    const [users] = await db.query('SELECT user_id FROM users WHERE email = ?', [email]);
+    if (users.length === 0)
+      return res.status(404).json({ success: false, message: 'No account found with this email' });
+    const hashed = await bcrypt.hash(newPassword, 10);
+    await db.query('UPDATE users SET password = ? WHERE email = ?', [hashed, email]);
+    res.json({ success: true, message: 'Password reset successful' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+};
+
+module.exports = {
+  register, login, getProfile, updateProfile,
+  changePassword, deleteAccount, verifyForgotEmail, resetForgotPassword
+};

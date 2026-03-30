@@ -1,5 +1,5 @@
 const db = require('../config/db');
- 
+
 // Upload content (Content Provider)
 const uploadContent = async (req, res) => {
   try {
@@ -36,24 +36,22 @@ const uploadContent = async (req, res) => {
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
- 
+
 // Get all approved content (Learner)
 const getApprovedContent = async (req, res) => {
   try {
     const { type, search } = req.query;
     let query = `
-  SELECT c.*, u.name as uploader_name,
-    ROUND(AVG(f.rating), 1) as avg_rating,
-    COUNT(DISTINCT f.feedback_id) as review_count,
-    COUNT(DISTINCT p.progress_id) as view_count
-  FROM content c
-  JOIN users u ON c.uploaded_by = u.user_id
-  LEFT JOIN feedback f ON c.content_id = f.content_id
-  LEFT JOIN progress p ON c.content_id = p.content_id
-  WHERE c.approval_status = 'Approved'
-`;
+      SELECT c.*, u.name as uploader_name,
+        ROUND(AVG(f.rating), 1) as avg_rating,
+        COUNT(DISTINCT f.feedback_id) as review_count
+      FROM content c
+      JOIN users u ON c.uploaded_by = u.user_id
+      LEFT JOIN feedback f ON c.content_id = f.content_id
+      WHERE c.approval_status = 'Approved'
+    `;
     const params = [];
-    if (type) { query += ' AND c.type = ?'; params.push(type); }
+    if (type)   { query += ' AND c.type = ?'; params.push(type); }
     if (search) { query += ' AND (c.title LIKE ? OR c.description LIKE ?)'; params.push(`%${search}%`, `%${search}%`); }
     query += ' GROUP BY c.content_id ORDER BY c.created_at DESC';
     const [rows] = await db.query(query, params);
@@ -62,8 +60,8 @@ const getApprovedContent = async (req, res) => {
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
- 
-// Get content by provider
+
+// Get content uploaded by the logged-in provider
 const getMyContent = async (req, res) => {
   try {
     const [rows] = await db.query(
@@ -75,7 +73,7 @@ const getMyContent = async (req, res) => {
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
- 
+
 // Get all content (Admin)
 const getAllContent = async (req, res) => {
   try {
@@ -91,7 +89,7 @@ const getAllContent = async (req, res) => {
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
- 
+
 // Review content (Admin approve/reject)
 const reviewContent = async (req, res) => {
   try {
@@ -101,13 +99,12 @@ const reviewContent = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid status' });
     }
     const [content] = await db.query('SELECT * FROM content WHERE content_id = ?', [content_id]);
-    if (content.length === 0) return res.status(404).json({ success: false, message: 'Content not found' });
- 
+    if (content.length === 0)
+      return res.status(404).json({ success: false, message: 'Content not found' });
     await db.query(
       'UPDATE content SET approval_status = ?, approved_by = ? WHERE content_id = ?',
       [status, req.user.user_id, content_id]
     );
-    // Notify uploader
     await db.query(
       'INSERT INTO notifications (user_id, message) VALUES (?, ?)',
       [content[0].uploaded_by, `Your content "${content[0].title}" has been ${status}.`]
@@ -117,14 +114,14 @@ const reviewContent = async (req, res) => {
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
- 
+
 // Delete content
 const deleteContent = async (req, res) => {
   try {
     const { content_id } = req.params;
     const [content] = await db.query('SELECT * FROM content WHERE content_id = ?', [content_id]);
-    if (content.length === 0) return res.status(404).json({ success: false, message: 'Content not found' });
-    // Allow admin or owner
+    if (content.length === 0)
+      return res.status(404).json({ success: false, message: 'Content not found' });
     if (req.user.role !== 'Admin' && content[0].uploaded_by !== req.user.user_id) {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
@@ -134,19 +131,76 @@ const deleteContent = async (req, res) => {
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
- 
-// Get single content
+
+// Get single content by ID
 const getContentById = async (req, res) => {
   try {
     const [rows] = await db.query(
-      `SELECT c.*, u.name as uploader_name FROM content c JOIN users u ON c.uploaded_by = u.user_id WHERE c.content_id = ?`,
+      `SELECT c.*, u.name as uploader_name
+       FROM content c
+       JOIN users u ON c.uploaded_by = u.user_id
+       WHERE c.content_id = ?`,
       [req.params.content_id]
     );
-    if (rows.length === 0) return res.status(404).json({ success: false, message: 'Not found' });
+    if (rows.length === 0)
+      return res.status(404).json({ success: false, message: 'Not found' });
     res.json({ success: true, data: rows[0] });
   } catch (err) {
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
- 
-module.exports = { uploadContent, getApprovedContent, getMyContent, getAllContent, reviewContent, deleteContent, getContentById };
+
+// ─── INCREMENT view count ─────────────────────────────────────────────────────
+// Uses a single atomic SQL expression (col = col + 1) so concurrent requests
+// cannot overwrite each other. Never read the value in JS and write it back.
+const incrementViewCount = async (req, res) => {
+  try {
+    const { content_id } = req.params;
+    const user_id = req.user.user_id;
+
+    // Check if this user has already viewed this content
+    const [existing] = await db.query(
+      'SELECT progress_id FROM progress WHERE user_id = ? AND content_id = ? AND has_viewed = 1',
+      [user_id, content_id]
+    );
+
+    // Only increment if this is the first time this user views it
+    if (existing.length === 0) {
+      await db.query(
+        'UPDATE content SET view_count = view_count + 1 WHERE content_id = ?',
+        [content_id]
+      );
+    }
+
+    res.json({ success: true, message: 'View count updated' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+};
+
+// ─── INCREMENT download count ─────────────────────────────────────────────────
+// Same atomic-increment pattern — no read-modify-write in JS.
+const incrementDownloadCount = async (req, res) => {
+  try {
+    const { content_id } = req.params;
+    await db.query(
+      'UPDATE content SET download_count = download_count + 1 WHERE content_id = ?',
+      [content_id]
+    );
+    res.json({ success: true, message: 'Download count updated' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+};
+
+module.exports = {
+  uploadContent,
+  getApprovedContent,
+  getMyContent,
+  getAllContent,
+  reviewContent,
+  deleteContent,
+  getContentById,
+  incrementViewCount,
+  incrementDownloadCount
+};
